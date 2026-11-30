@@ -1,8 +1,87 @@
 
+using System.Collections.Concurrent;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace SimpleMediatR.Tests.Dispatching;
 
 public sealed class NonGenericRequestDispatchingTests
 {
+    private sealed record DeleteUserCommand(Guid UserId) : IRequest;
+
+    private sealed class DeleteUserCommandHandler
+        : IRequestHandler<DeleteUserCommand>
+    {
+        public bool WasHandled { get; private set; }
+
+        public Guid? DeletedUserId { get; private set; }
+
+        public DeleteUserCommand? ReceivedRequest { get; private set; }
+
+        public CancellationToken ReceivedCancellationToken { get; private set; }
+
+        public bool ThrowOnHandle { get; set; }
+
+        public bool ThrowAsynchronously { get; set; }
+
+        public TaskCompletionSource? PendingCompletion { get; set; }
+
+        public Task Handle(
+            DeleteUserCommand request,
+            CancellationToken cancellationToken)
+        {
+            if (ThrowOnHandle)
+                throw new InvalidOperationException("Handler failed.");
+
+            if (ThrowAsynchronously)
+                return Task.FromException(
+                    new InvalidOperationException("Async handler failed."));
+
+            if (cancellationToken.IsCancellationRequested)
+                return Task.FromCanceled(cancellationToken);
+
+            WasHandled = true;
+            DeletedUserId = request.UserId;
+            ReceivedRequest = request;
+            ReceivedCancellationToken = cancellationToken;
+
+            if (PendingCompletion is not null)
+                return PendingCompletion.Task;
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class ConcurrentDeleteUserCommandHandler
+    : IRequestHandler<DeleteUserCommand>
+    {
+        private readonly ConcurrentBag<Guid> _receivedIds = [];
+
+        public IReadOnlyCollection<Guid> ReceivedIds => _receivedIds.ToArray();
+
+        public Task Handle(
+            DeleteUserCommand request,
+            CancellationToken cancellationToken)
+        {
+            _receivedIds.Add(request.UserId);
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class TestServiceProvider(
+        DeleteUserCommandHandler handler) : IServiceProvider
+    {
+        public object? GetService(Type serviceType)
+            => serviceType == typeof(IRequestHandler<DeleteUserCommand>)
+                ? handler
+                : null;
+    }
+
+    private sealed class EmptyServiceProvider : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => null;
+    }
+
     [Fact]
     public async Task SendShouldInvokeCorrectHandlerAsync()
     {
@@ -172,59 +251,82 @@ public sealed class NonGenericRequestDispatchingTests
         Assert.Equal("request", exception.ParamName);
     }
 
-    private sealed record DeleteUserCommand(Guid UserId) : IRequest;
-
-    private sealed class DeleteUserCommandHandler
-        : IRequestHandler<DeleteUserCommand>
+    [Fact]
+    public async Task SendShouldPropagateOriginalHandlerExceptionAsync()
     {
-        public bool WasHandled { get; private set; }
+        // Arrange
+        var expectedException = new InvalidOperationException("Original exception.");
 
-        public Guid? DeletedUserId { get; private set; }
+        var completionSource = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public DeleteUserCommand? ReceivedRequest { get; private set; }
+        completionSource.SetException(expectedException);
 
-        public CancellationToken ReceivedCancellationToken { get; private set; }
-
-        public bool ThrowOnHandle { get; set; }
-
-        public bool ThrowAsynchronously { get; set; }
-
-        public TaskCompletionSource? PendingCompletion { get; set; }
-
-        public Task Handle(
-            DeleteUserCommand request,
-            CancellationToken cancellationToken)
+        var handler = new DeleteUserCommandHandler
         {
-            if (ThrowOnHandle)
-                throw new InvalidOperationException("Handler failed.");
+            PendingCompletion = completionSource
+        };
 
-            if (ThrowAsynchronously)
-                return Task.FromException(
-                    new InvalidOperationException("Async handler failed."));
+        var serviceProvider = new TestServiceProvider(handler);
+        var mediator = new SimpleMediator(serviceProvider);
+        var request = new DeleteUserCommand(Guid.NewGuid());
 
-            WasHandled = true;
-            DeletedUserId = request.UserId;
-            ReceivedRequest = request;
-            ReceivedCancellationToken = cancellationToken;
+        // Act
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await mediator.Send(request));
 
-            if (PendingCompletion is not null)
-                return PendingCompletion.Task;
-
-            return Task.CompletedTask;
-        }
+        // Assert
+        Assert.Same(expectedException, exception);
     }
 
-    private sealed class TestServiceProvider(
-        DeleteUserCommandHandler handler) : IServiceProvider
+    [Fact]
+    public async Task SendShouldPropagateHandlerCancellationAsync()
     {
-        public object? GetService(Type serviceType)
-            => serviceType == typeof(IRequestHandler<DeleteUserCommand>)
-                ? handler
-                : null;
+        // Arrange
+        using var cancellationTokenSource = new CancellationTokenSource();
+        cancellationTokenSource.Cancel();
+
+        var handler = new DeleteUserCommandHandler();
+        var serviceProvider = new TestServiceProvider(handler);
+        var mediator = new SimpleMediator(serviceProvider);
+        var request = new DeleteUserCommand(Guid.NewGuid());
+
+        // Act
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            async () => await mediator.Send(request, cancellationTokenSource.Token));
+
+        // Assert
+        Assert.Equal(cancellationTokenSource.Token, exception.CancellationToken);
     }
 
-    private sealed class EmptyServiceProvider : IServiceProvider
+    [Fact]
+    public async Task SendShouldHandleConcurrentRequestsAsync()
     {
-        public object? GetService(Type serviceType) => null;
+        // Arrange
+        var handler = new ConcurrentDeleteUserCommandHandler();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IRequestHandler<DeleteUserCommand>>(handler);
+
+        using var serviceProvider = services.BuildServiceProvider();
+
+        var mediator = new SimpleMediator(serviceProvider);
+
+        var expectedIds = Enumerable.Range(0, 100)
+            .Select(_ => Guid.NewGuid())
+            .ToArray();
+
+        // Act
+        var tasks = expectedIds
+            .Select(id => Task.Run(() =>
+                mediator.Send(new DeleteUserCommand(id))))
+            .ToArray();
+
+        await Task.WhenAll(tasks);
+
+        // Assert
+        Assert.Equal(
+            expectedIds.Order(),
+            handler.ReceivedIds.Order());
     }
 }
