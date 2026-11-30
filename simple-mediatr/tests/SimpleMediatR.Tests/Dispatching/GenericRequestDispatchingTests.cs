@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace SimpleMediatR.Tests.Dispatching;
 
 public sealed class GenericRequestDispatchingTests
@@ -48,6 +50,9 @@ public sealed class GenericRequestDispatchingTests
                 return Task.FromException<UserDto>(
                     new InvalidOperationException("Async handler failed."));
 
+            if (cancellationToken.IsCancellationRequested)
+                return Task.FromCanceled<UserDto>(cancellationToken);
+
             ReceivedRequest = request;
             ReceivedCancellationToken = cancellationToken;
 
@@ -66,6 +71,42 @@ public sealed class GenericRequestDispatchingTests
             => serviceType == typeof(IRequestHandler<GetUserQuery, UserDto>)
                 ? handler
                 : null;
+    }
+
+    private sealed record UserNameProvider(string Name);
+
+    private sealed class GetUserQueryHandlerWithDependency(
+        UserNameProvider userNameProvider)
+        : IRequestHandler<GetUserQuery, UserDto>
+    {
+        public Task<UserDto> Handle(
+            GetUserQuery request,
+            CancellationToken cancellationToken)
+            => Task.FromResult(
+                new UserDto(request.UserId, userNameProvider.Name));
+    }
+
+    private sealed class GetUserQueryHandlerWithInstanceId
+    : IRequestHandler<GetUserQuery, UserDto>
+    {
+        private readonly Guid _instanceId = Guid.NewGuid();
+
+        public Task<UserDto> Handle(
+            GetUserQuery request,
+            CancellationToken cancellationToken)
+            => Task.FromResult(
+                new UserDto(request.UserId, _instanceId.ToString()));
+    }
+
+    private sealed record GetUserNameQuery(Guid UserId) : IRequest<string>;
+
+    private sealed class GetUserNameQueryHandler
+        : IRequestHandler<GetUserNameQuery, string>
+    {
+        public Task<string> Handle(
+            GetUserNameQuery request,
+            CancellationToken cancellationToken)
+            => Task.FromResult($"User {request.UserId}");
     }
 
     [Fact]
@@ -208,5 +249,129 @@ public sealed class GenericRequestDispatchingTests
 
         // Assert
         Assert.Equal("request", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task SendShouldResolveHandlerDependenciesThroughDependencyInjectionAsync()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+
+        services.AddSingleton(new UserNameProvider("Injected User"));
+        services.AddTransient<
+            IRequestHandler<GetUserQuery, UserDto>,
+            GetUserQueryHandlerWithDependency>();
+
+        using var serviceProvider = services.BuildServiceProvider();
+
+        var mediator = new SimpleMediator(serviceProvider);
+        var request = new GetUserQuery(Guid.NewGuid());
+
+        // Act
+        UserDto result = await mediator.Send(request);
+
+        // Assert
+        Assert.Equal(request.UserId, result.Id);
+        Assert.Equal("Injected User", result.Name);
+    }
+
+    [Fact]
+    public async Task SendShouldResolveNewTransientHandlerInstanceForEachRequestAsync()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+
+        services.AddTransient<
+            IRequestHandler<GetUserQuery, UserDto>,
+            GetUserQueryHandlerWithInstanceId>();
+
+        using var serviceProvider = services.BuildServiceProvider();
+
+        var mediator = new SimpleMediator(serviceProvider);
+        var request = new GetUserQuery(Guid.NewGuid());
+
+        // Act
+        UserDto firstResult = await mediator.Send(request);
+        UserDto secondResult = await mediator.Send(request);
+
+        // Assert
+        Assert.NotEqual(firstResult.Name, secondResult.Name);
+    }
+
+    [Fact]
+    public async Task SendShouldPropagateHandlerCancellationAsync()
+    {
+        // Arrange
+        using var cancellationTokenSource = new CancellationTokenSource();
+        cancellationTokenSource.Cancel();
+
+        var handler = new GetUserQueryHandler();
+        var serviceProvider = new TestServiceProvider(handler);
+        var mediator = new SimpleMediator(serviceProvider);
+        var request = new GetUserQuery(Guid.NewGuid());
+
+        // Act
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            async () => await mediator.Send(request, cancellationTokenSource.Token));
+
+        // Assert
+        Assert.Equal(cancellationTokenSource.Token, exception.CancellationToken);
+    }
+
+    [Fact]
+    public async Task SendShouldPropagateOriginalHandlerExceptionAsync()
+    {
+        // Arrange
+        var expectedException = new InvalidOperationException("Original exception.");
+
+        var completionSource = new TaskCompletionSource<UserDto>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        completionSource.SetException(expectedException);
+
+        var handler = new GetUserQueryHandler
+        {
+            PendingResponse = completionSource
+        };
+
+        var serviceProvider = new TestServiceProvider(handler);
+        var mediator = new SimpleMediator(serviceProvider);
+        var request = new GetUserQuery(Guid.NewGuid());
+
+        // Act
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await mediator.Send(request));
+
+        // Assert
+        Assert.Same(expectedException, exception);
+    }
+
+    [Fact]
+    public async Task SendShouldResolveCorrectHandlerForDifferentRequestTypesAsync()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+
+        services.AddTransient<
+            IRequestHandler<GetUserQuery, UserDto>,
+            GetUserQueryHandler>();
+
+        services.AddTransient<
+            IRequestHandler<GetUserNameQuery, string>,
+            GetUserNameQueryHandler>();
+
+        using var serviceProvider = services.BuildServiceProvider();
+
+        var mediator = new SimpleMediator(serviceProvider);
+        var userId = Guid.NewGuid();
+
+        // Act
+        UserDto userResult = await mediator.Send(new GetUserQuery(userId));
+        string nameResult = await mediator.Send(new GetUserNameQuery(userId));
+
+        // Assert
+        Assert.Equal(userId, userResult.Id);
+        Assert.Equal("Test User", userResult.Name);
+        Assert.Equal($"User {userId}", nameResult);
     }
 }
