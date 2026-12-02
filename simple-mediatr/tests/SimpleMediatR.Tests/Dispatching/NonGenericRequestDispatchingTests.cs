@@ -33,8 +33,10 @@ public sealed class NonGenericRequestDispatchingTests
                 throw new InvalidOperationException("Handler failed.");
 
             if (ThrowAsynchronously)
+            {
                 return Task.FromException(
                     new InvalidOperationException("Async handler failed."));
+            }
 
             if (cancellationToken.IsCancellationRequested)
                 return Task.FromCanceled(cancellationToken);
@@ -56,7 +58,7 @@ public sealed class NonGenericRequestDispatchingTests
     {
         private readonly ConcurrentBag<Guid> _receivedIds = [];
 
-        public IReadOnlyCollection<Guid> ReceivedIds => _receivedIds.ToArray();
+        public IReadOnlyCollection<Guid> ReceivedIds => [.. _receivedIds];
 
         public Task Handle(
             DeleteUserCommand request,
@@ -147,10 +149,7 @@ public sealed class NonGenericRequestDispatchingTests
         var mediator = new SimpleMediator(serviceProvider);
         var request = new DeleteUserCommand(Guid.NewGuid());
 
-        Action act = () =>
-        {
-            _ = mediator.Send(request);
-        };
+        Action act = () => _ = mediator.Send(request);
 
         // Act
         var exception = Assert.Throws<InvalidOperationException>(act);
