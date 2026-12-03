@@ -22,6 +22,11 @@ internal static class DispatcherCache
         Func<IServiceProvider, object, object, CancellationToken, object>>
         s_genericPipelineInvokers = new();
 
+    private static readonly ConcurrentDictionary<
+        Type,
+        Func<IServiceProvider, object, object, CancellationToken, object>>
+        s_nonGenericPipelineInvokers = new();
+
     public static Func<object, object, CancellationToken, object> GetGenericInvoker(
         Type requestType,
         Type responseType)
@@ -38,6 +43,69 @@ internal static class DispatcherCache
             static key => CreateGenericPipelineInvoker(
                 key.RequestType,
                 key.ResponseType));
+
+    public static Func<IServiceProvider, object, object, CancellationToken, object>
+        GetNonGenericPipelineInvoker(Type requestType)
+        => s_nonGenericPipelineInvokers.GetOrAdd(
+            requestType,
+            static type => CreateNonGenericPipelineInvoker(type));
+
+    private static Func<IServiceProvider, object, object, CancellationToken, object>
+    CreateNonGenericPipelineInvoker(Type requestType)
+    {
+        var serviceProviderParameter = Expression.Parameter(
+            typeof(IServiceProvider),
+            "serviceProvider");
+
+        var handlerParameter = Expression.Parameter(
+            typeof(object),
+            "handler");
+
+        var requestParameter = Expression.Parameter(
+            typeof(object),
+            "request");
+
+        var cancellationTokenParameter = Expression.Parameter(
+            typeof(CancellationToken),
+            "cancellationToken");
+
+        var executeMethod = typeof(PipelineExecutor)
+            .GetMethod(nameof(PipelineExecutor.ExecuteNonGenericAsync))
+            ?.MakeGenericMethod(requestType)
+            ?? throw new InvalidOperationException(
+                "The non-generic pipeline execution method could not be resolved.");
+
+        var handlerInvoker = GetNonGenericInvoker(requestType);
+
+        var tokenParameter = Expression.Parameter(
+            typeof(CancellationToken),
+            "token");
+
+        var handlerCall = Expression.Invoke(
+            Expression.Constant(handlerInvoker),
+            handlerParameter,
+            requestParameter,
+            tokenParameter);
+
+        var handlerDelegate = Expression.Lambda<Func<CancellationToken, Task>>(
+            Expression.Convert(handlerCall, typeof(Task)),
+            tokenParameter);
+
+        var pipelineCall = Expression.Call(
+            executeMethod,
+            serviceProviderParameter,
+            Expression.Convert(requestParameter, requestType),
+            handlerDelegate,
+            cancellationTokenParameter);
+
+        return Expression.Lambda<
+            Func<IServiceProvider, object, object, CancellationToken, object>>(
+            Expression.Convert(pipelineCall, typeof(object)),
+            serviceProviderParameter,
+            handlerParameter,
+            requestParameter,
+            cancellationTokenParameter).Compile();
+    }
 
     public static Func<object, object, CancellationToken, object> GetNonGenericInvoker(
         Type requestType)

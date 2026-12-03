@@ -48,9 +48,13 @@ public sealed class SimpleMediator(IServiceProvider serviceProvider) : ISender
 
         var handler = _handlerResolver.Resolve((IRequest)request);
 
-        var invoker = DispatcherCache.GetNonGenericInvoker(requestType);
+        var invoker = DispatcherCache.GetNonGenericPipelineInvoker(requestType);
 
-        return (Task)invoker(handler, request, cancellationToken);
+        return (Task)invoker(
+            _serviceProvider,
+            handler,
+            request,
+            cancellationToken);
     }
 
     /// <inheritdoc />
