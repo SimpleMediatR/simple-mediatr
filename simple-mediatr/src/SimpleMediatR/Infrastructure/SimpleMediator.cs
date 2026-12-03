@@ -11,6 +11,7 @@ namespace SimpleMediatR;
 /// </param>
 public sealed class SimpleMediator(IServiceProvider serviceProvider) : ISender
 {
+    private readonly IServiceProvider _serviceProvider = serviceProvider;
     private readonly HandlerResolver _handlerResolver = new(serviceProvider);
 
     /// <inheritdoc />
@@ -24,11 +25,15 @@ public sealed class SimpleMediator(IServiceProvider serviceProvider) : ISender
 
         var handler = _handlerResolver.Resolve(request);
 
-        var invoker = DispatcherCache.GetGenericInvoker(
+        var invoker = DispatcherCache.GetGenericPipelineInvoker(
             requestType,
             typeof(TResponse));
 
-        return (Task<TResponse>)invoker(handler, request, cancellationToken);
+        return (Task<TResponse>)invoker(
+            _serviceProvider,
+            handler,
+            request,
+            cancellationToken);
     }
 
     /// <inheritdoc />
