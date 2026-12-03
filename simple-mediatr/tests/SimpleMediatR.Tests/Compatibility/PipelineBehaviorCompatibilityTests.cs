@@ -81,6 +81,7 @@ public sealed class PipelineBehaviorCompatibilityTests
     private sealed record TestRequest : IRequest<string>;
     private sealed record NonGenericTestRequest : IRequest;
 
+#pragma warning disable CA2016
     private sealed class TestPipelineBehavior
         : IPipelineBehavior<TestRequest, string>
     {
@@ -89,6 +90,7 @@ public sealed class PipelineBehaviorCompatibilityTests
             RequestHandlerDelegate<string> next,
             CancellationToken cancellationToken) => next();
     }
+#pragma warning disable CA2016
 
     private sealed class CancellationTokenPipelineBehavior
         : IPipelineBehavior<TestRequest, string>
