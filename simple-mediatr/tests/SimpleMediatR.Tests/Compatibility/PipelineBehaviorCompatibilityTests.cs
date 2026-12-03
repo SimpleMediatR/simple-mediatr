@@ -60,11 +60,11 @@ public sealed class PipelineBehaviorCompatibilityTests
         var request = new NonGenericTestRequest();
         var wasInvoked = false;
 
-        RequestHandlerDelegate<object?> next = _ =>
+        RequestHandlerDelegate<Unit> next = _ =>
         {
             wasInvoked = true;
 
-            return Task.FromResult<object?>(null);
+            return Unit.Task;
         };
 
         // Act
@@ -75,7 +75,7 @@ public sealed class PipelineBehaviorCompatibilityTests
 
         // Assert
         Assert.True(wasInvoked);
-        Assert.Null(result);
+        Assert.Equal(Unit.Value, result);
     }
 
     private sealed record TestRequest : IRequest<string>;
@@ -102,11 +102,13 @@ public sealed class PipelineBehaviorCompatibilityTests
     }
 
     private sealed class NonGenericRequestPipelineBehavior
-        : IPipelineBehavior<NonGenericTestRequest, object?>
+    : IPipelineBehavior<NonGenericTestRequest, Unit>
     {
-        public Task<object?> Handle(
+#pragma warning disable CA2016
+        public Task<Unit> Handle(
             NonGenericTestRequest request,
-            RequestHandlerDelegate<object?> next,
+            RequestHandlerDelegate<Unit> next,
             CancellationToken cancellationToken) => next();
+#pragma warning restore CA2016
     }
 }

@@ -23,6 +23,35 @@ internal static class PipelineExecutor
         return pipeline(cancellationToken);
     }
 
+    public static Task ExecuteNonGenericAsync<TRequest>(
+    IServiceProvider serviceProvider,
+    TRequest request,
+    Func<CancellationToken, Task> handler,
+    CancellationToken cancellationToken)
+    where TRequest : IRequest
+    {
+        Task<Unit> InvokeHandlerAsync(CancellationToken token)
+        {
+            var handlerTask = handler(
+                token == default ? cancellationToken : token);
+
+            return AwaitHandlerAsync(handlerTask);
+        }
+
+        static async Task<Unit> AwaitHandlerAsync(Task handlerTask)
+        {
+            await handlerTask;
+
+            return Unit.Value;
+        }
+
+        return ExecuteAsync<TRequest, Unit>(
+            serviceProvider,
+            request,
+            InvokeHandlerAsync,
+            cancellationToken);
+    }
+
     private static IEnumerable<IPipelineBehavior<TRequest, TResponse>>
         ResolveBehaviors<TRequest, TResponse>(
             IServiceProvider serviceProvider)
