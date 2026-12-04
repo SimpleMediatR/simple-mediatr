@@ -15,6 +15,7 @@ public sealed class SimpleMediator(IServiceProvider serviceProvider) : ISender
     private readonly HandlerResolver _handlerResolver = new(serviceProvider);
 
     /// <inheritdoc />
+    /// <inheritdoc />
     public Task<TResponse> Send<TResponse>(
         IRequest<TResponse> request,
         CancellationToken cancellationToken = default)
@@ -23,7 +24,7 @@ public sealed class SimpleMediator(IServiceProvider serviceProvider) : ISender
 
         var requestType = request.GetType();
 
-        var handler = _handlerResolver.Resolve(request);
+        Func<object> handlerFactory = () => _handlerResolver.Resolve(request);
 
         var invoker = DispatcherCache.GetGenericPipelineInvoker(
             requestType,
@@ -31,7 +32,7 @@ public sealed class SimpleMediator(IServiceProvider serviceProvider) : ISender
 
         return (Task<TResponse>)invoker(
             _serviceProvider,
-            handler,
+            handlerFactory,
             request,
             cancellationToken);
     }
@@ -46,13 +47,13 @@ public sealed class SimpleMediator(IServiceProvider serviceProvider) : ISender
 
         var requestType = request.GetType();
 
-        var handler = _handlerResolver.Resolve((IRequest)request);
+        Func<object> handlerFactory = () => _handlerResolver.Resolve((IRequest)request);
 
         var invoker = DispatcherCache.GetNonGenericPipelineInvoker(requestType);
 
         return (Task)invoker(
             _serviceProvider,
-            handler,
+            handlerFactory,
             request,
             cancellationToken);
     }
