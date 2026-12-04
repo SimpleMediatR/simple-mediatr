@@ -18,13 +18,13 @@ internal static class DispatcherCache
         Func<object, object, CancellationToken, object>> s_nonGenericInvokers = new();
 
     private static readonly ConcurrentDictionary<
-        (Type RequestType, Type ResponseType),
-        Func<IServiceProvider, object, object, CancellationToken, object>>
-        s_genericPipelineInvokers = new();
+         (Type RequestType, Type ResponseType),
+         Func<IServiceProvider, Func<object>, object, CancellationToken, object>>
+         s_genericPipelineInvokers = new();
 
     private static readonly ConcurrentDictionary<
         Type,
-        Func<IServiceProvider, object, object, CancellationToken, object>>
+        Func<IServiceProvider, Func<object>, object, CancellationToken, object>>
         s_nonGenericPipelineInvokers = new();
 
     public static Func<object, object, CancellationToken, object> GetGenericInvoker(
@@ -34,7 +34,7 @@ internal static class DispatcherCache
             (requestType, responseType),
             static key => CreateGenericInvoker(key.RequestType, key.ResponseType));
 
-    public static Func<IServiceProvider, object, object, CancellationToken, object>
+    public static Func<IServiceProvider, Func<object>, object, CancellationToken, object>
         GetGenericPipelineInvoker(
             Type requestType,
             Type responseType)
@@ -44,22 +44,22 @@ internal static class DispatcherCache
                 key.RequestType,
                 key.ResponseType));
 
-    public static Func<IServiceProvider, object, object, CancellationToken, object>
+    public static Func<IServiceProvider, Func<object>, object, CancellationToken, object>
         GetNonGenericPipelineInvoker(Type requestType)
         => s_nonGenericPipelineInvokers.GetOrAdd(
             requestType,
             static type => CreateNonGenericPipelineInvoker(type));
 
-    private static Func<IServiceProvider, object, object, CancellationToken, object>
+    private static Func<IServiceProvider, Func<object>, object, CancellationToken, object>
     CreateNonGenericPipelineInvoker(Type requestType)
     {
         var serviceProviderParameter = Expression.Parameter(
             typeof(IServiceProvider),
             "serviceProvider");
 
-        var handlerParameter = Expression.Parameter(
-            typeof(object),
-            "handler");
+        var handlerFactoryParameter = Expression.Parameter(
+            typeof(Func<object>),
+            "handlerFactory");
 
         var requestParameter = Expression.Parameter(
             typeof(object),
@@ -81,9 +81,12 @@ internal static class DispatcherCache
             typeof(CancellationToken),
             "token");
 
+        var handlerResolution = Expression.Invoke(
+            handlerFactoryParameter);
+
         var handlerCall = Expression.Invoke(
             Expression.Constant(handlerInvoker),
-            handlerParameter,
+            handlerResolution,
             requestParameter,
             tokenParameter);
 
@@ -99,10 +102,10 @@ internal static class DispatcherCache
             cancellationTokenParameter);
 
         return Expression.Lambda<
-            Func<IServiceProvider, object, object, CancellationToken, object>>(
+            Func<IServiceProvider, Func<object>, object, CancellationToken, object>>(
             Expression.Convert(pipelineCall, typeof(object)),
             serviceProviderParameter,
-            handlerParameter,
+            handlerFactoryParameter,
             requestParameter,
             cancellationTokenParameter).Compile();
     }
@@ -123,7 +126,7 @@ internal static class DispatcherCache
         return CreateInvoker(handlerType, requestType);
     }
 
-    private static Func<IServiceProvider, object, object, CancellationToken, object>
+    private static Func<IServiceProvider, Func<object>, object, CancellationToken, object>
     CreateGenericPipelineInvoker(
         Type requestType,
         Type responseType)
@@ -132,9 +135,9 @@ internal static class DispatcherCache
             typeof(IServiceProvider),
             "serviceProvider");
 
-        var handlerParameter = Expression.Parameter(
-            typeof(object),
-            "handler");
+        var handlerFactoryParameter = Expression.Parameter(
+            typeof(Func<object>),
+            "handlerFactory");
 
         var requestParameter = Expression.Parameter(
             typeof(object),
@@ -163,9 +166,12 @@ internal static class DispatcherCache
             cancellationTokenParameter,
             tokenParameter);
 
+        var handlerResolution = Expression.Invoke(
+            handlerFactoryParameter);
+
         var handlerCall = Expression.Invoke(
             Expression.Constant(handlerInvoker),
-            handlerParameter,
+            handlerResolution,
             requestParameter,
             effectiveToken);
 
@@ -184,10 +190,10 @@ internal static class DispatcherCache
             cancellationTokenParameter);
 
         return Expression.Lambda<
-            Func<IServiceProvider, object, object, CancellationToken, object>>(
+            Func<IServiceProvider, Func<object>, object, CancellationToken, object>>(
             Expression.Convert(pipelineCall, typeof(object)),
             serviceProviderParameter,
-            handlerParameter,
+            handlerFactoryParameter,
             requestParameter,
             cancellationTokenParameter).Compile();
     }
