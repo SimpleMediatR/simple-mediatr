@@ -7,8 +7,7 @@ namespace SimpleMediatR;
 /// <typeparam name="TResponse">The type of response returned.</typeparam>
 public interface IPipelineBehavior<in TRequest, TResponse>
     where TRequest : notnull
-{
-    /// <summary>
+{   /// <summary>
     /// Handles the request and optionally invokes the next component
     /// in the pipeline.
     /// </summary>

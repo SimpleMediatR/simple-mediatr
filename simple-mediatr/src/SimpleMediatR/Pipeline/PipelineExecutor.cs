@@ -1,5 +1,8 @@
 namespace SimpleMediatR.Pipeline;
 
+/// <summary>
+/// Composes and executes request pipeline behaviors around request handlers.
+/// </summary>
 internal static class PipelineExecutor
 {
     public static Task<TResponse> ExecuteAsync<TRequest, TResponse>(

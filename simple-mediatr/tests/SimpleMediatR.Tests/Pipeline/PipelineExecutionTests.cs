@@ -301,6 +301,56 @@ public sealed class PipelineExecutionTests
         Assert.Equal("2: Test response", thirdResult);
     }
 
+    [Fact]
+    public async Task SendShouldExecuteHandlerExactlyOnceAsync()
+    {
+        // Arrange
+        var handler = new CountingQueryHandler();
+        var services = new ServiceCollection();
+
+        services.AddSingleton<IRequestHandler<TestQuery, string>>(handler);
+        services.AddTransient<IPipelineBehavior<TestQuery, string>, ResponsePipelineBehavior>();
+        services.AddTransient<IPipelineBehavior<TestQuery, string>, ResponsePipelineBehavior>();
+
+        using var serviceProvider = services.BuildServiceProvider();
+
+        var mediator = new SimpleMediator(serviceProvider);
+        var request = new TestQuery();
+
+        // Act
+        var result = await mediator.Send(request);
+
+        // Assert
+        Assert.Equal(1, handler.ExecutionCount);
+        Assert.Equal("Modified: Modified: Test response", result);
+    }
+
+    [Fact]
+    public async Task SendShouldRespectTransientBehaviorLifetimeAsync()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+
+        services.AddTransient<IRequestHandler<TestQuery, string>, TestQueryHandler>();
+        services.AddTransient<IPipelineBehavior<TestQuery, string>, ScopedPipelineBehavior>();
+
+        using var serviceProvider = services.BuildServiceProvider();
+        using var scope = serviceProvider.CreateScope();
+
+        var mediator = new SimpleMediator(scope.ServiceProvider);
+        var request = new TestQuery();
+
+        // Act
+        var firstResult = await mediator.Send(request);
+        var secondResult = await mediator.Send(request);
+        var thirdResult = await mediator.Send(request);
+
+        // Assert
+        Assert.Equal("1: Test response", firstResult);
+        Assert.Equal("1: Test response", secondResult);
+        Assert.Equal("1: Test response", thirdResult);
+    }
+
     private sealed record TestQuery : IRequest<string>;
 
     private sealed class TestQueryHandler
@@ -494,6 +544,21 @@ public sealed class PipelineExecutionTests
             var response = await next(cancellationToken);
 
             return $"{_executionCount}: {response}";
+        }
+    }
+
+    private sealed class CountingQueryHandler
+    : IRequestHandler<TestQuery, string>
+    {
+        public int ExecutionCount { get; private set; }
+
+        public Task<string> Handle(
+            TestQuery request,
+            CancellationToken cancellationToken)
+        {
+            ExecutionCount++;
+
+            return Task.FromResult("Test response");
         }
     }
 }

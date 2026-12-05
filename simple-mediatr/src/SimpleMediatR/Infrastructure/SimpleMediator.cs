@@ -4,17 +4,18 @@ using SimpleMediatR.Internal;
 namespace SimpleMediatR;
 
 /// <summary>
-/// Dispatches requests to their corresponding handlers.
+/// Dispatches requests to their corresponding handlers
+/// through the configured pipeline behaviors.
 /// </summary>
 /// <param name="serviceProvider">
-/// The service provider used to resolve request handlers.
+/// The service provider used to resolve request handlers
+/// and pipeline behaviors.
 /// </param>
 public sealed class SimpleMediator(IServiceProvider serviceProvider) : ISender
 {
     private readonly IServiceProvider _serviceProvider = serviceProvider;
     private readonly HandlerResolver _handlerResolver = new(serviceProvider);
 
-    /// <inheritdoc />
     /// <inheritdoc />
     public Task<TResponse> Send<TResponse>(
         IRequest<TResponse> request,

@@ -1,5 +1,6 @@
 
 using Microsoft.Extensions.DependencyInjection;
+using SimpleMediatR.Internal;
 
 namespace SimpleMediatR.Tests.Internal;
 
@@ -192,6 +193,20 @@ public sealed class HandlerResolverTests
 
         // Assert
         Assert.Equal(expectedDependency.Id, result);
+    }
+
+    [Fact]
+    public void ConstructorShouldThrowArgumentNullExceptionWhenServiceProviderIsNull()
+    {
+        // Arrange
+        IServiceProvider serviceProvider = null!;
+
+        // Act
+        var exception = Assert.Throws<ArgumentNullException>(
+            () => new HandlerResolver(serviceProvider));
+
+        // Assert
+        Assert.Equal("serviceProvider", exception.ParamName);
     }
 
     private sealed record GetScopedDependencyQuery : IRequest<Guid>;

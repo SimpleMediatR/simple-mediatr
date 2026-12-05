@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace SimpleMediatR.Tests.Compatibility;
 
 public sealed class PipelineBehaviorCompatibilityTests
@@ -78,6 +80,42 @@ public sealed class PipelineBehaviorCompatibilityTests
         Assert.Equal(Unit.Value, result);
     }
 
+    [Fact]
+    public async Task SendShouldSupportOpenGenericPipelineBehaviorsAsync()
+    {
+        // Arrange
+        var receivedRequestTypes = new List<Type>();
+        var services = new ServiceCollection();
+
+        services.AddSingleton(receivedRequestTypes);
+
+        services.AddTransient<IRequestHandler<TestRequest, string>, TestRequestHandler>();
+        services.AddTransient<IRequestHandler<NonGenericTestRequest>, NonGenericTestRequestHandler>();
+
+        services.AddTransient(
+            typeof(IPipelineBehavior<,>),
+            typeof(OpenGenericPipelineBehavior<,>));
+
+        using var serviceProvider = services.BuildServiceProvider();
+
+        var mediator = new SimpleMediator(serviceProvider);
+
+        // Act
+        var result = await mediator.Send(new TestRequest());
+
+        await mediator.Send(new NonGenericTestRequest());
+
+        // Assert
+        Assert.Equal("Test response", result);
+
+        Assert.Equal(
+            [
+                typeof(TestRequest),
+            typeof(NonGenericTestRequest)
+            ],
+            receivedRequestTypes);
+    }
+
     private sealed record TestRequest : IRequest<string>;
     private sealed record NonGenericTestRequest : IRequest;
 
@@ -110,5 +148,39 @@ public sealed class PipelineBehaviorCompatibilityTests
             RequestHandlerDelegate<Unit> next,
             CancellationToken cancellationToken) => next();
 #pragma warning restore CA2016
+    }
+
+    private sealed class TestRequestHandler
+    : IRequestHandler<TestRequest, string>
+    {
+        public Task<string> Handle(
+            TestRequest request,
+            CancellationToken cancellationToken)
+            => Task.FromResult("Test response");
+    }
+
+    private sealed class NonGenericTestRequestHandler
+        : IRequestHandler<NonGenericTestRequest>
+    {
+        public Task Handle(
+            NonGenericTestRequest request,
+            CancellationToken cancellationToken)
+            => Task.CompletedTask;
+    }
+
+    private sealed class OpenGenericPipelineBehavior<TRequest, TResponse>(
+        List<Type> receivedRequestTypes)
+        : IPipelineBehavior<TRequest, TResponse>
+        where TRequest : notnull
+    {
+        public Task<TResponse> Handle(
+            TRequest request,
+            RequestHandlerDelegate<TResponse> next,
+            CancellationToken cancellationToken)
+        {
+            receivedRequestTypes.Add(typeof(TRequest));
+
+            return next(cancellationToken);
+        }
     }
 }
