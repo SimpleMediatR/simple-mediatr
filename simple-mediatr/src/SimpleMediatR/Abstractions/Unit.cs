@@ -5,7 +5,7 @@ namespace SimpleMediatR;
 /// </summary>
 public readonly record struct Unit : IComparable<Unit>, IComparable
 {
-    private static readonly Unit s_value = new();
+    private static readonly Unit s_value;
 
     /// <summary>
     /// Gets the default and only value of the unit type.
@@ -38,4 +38,24 @@ public readonly record struct Unit : IComparable<Unit>, IComparable
     /// Returns the string representation of the unit value.
     /// </summary>
     public override string ToString() => "()";
+
+    /// <summary>
+    /// Determines whether the left unit value is less than the right unit value.
+    /// </summary>
+    public static bool operator <(Unit left, Unit right) => false;
+
+    /// <summary>
+    /// Determines whether the left unit value is greater than the right unit value.
+    /// </summary>
+    public static bool operator >(Unit left, Unit right) => false;
+
+    /// <summary>
+    /// Determines whether the left unit value is less than or equal to the right unit value.
+    /// </summary>
+    public static bool operator <=(Unit left, Unit right) => true;
+
+    /// <summary>
+    /// Determines whether the left unit value is greater than or equal to the right unit value.
+    /// </summary>
+    public static bool operator >=(Unit left, Unit right) => true;
 }

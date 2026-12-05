@@ -282,6 +282,78 @@ public sealed class NonGenericPipelineExecutionTests
         Assert.Equal(1, secondBehavior.ExecutionCount);
     }
 
+    [Fact]
+    public async Task SendShouldExecuteHandlerExactlyOnceAsync()
+    {
+        // Arrange
+        var handler = new CountingCommandHandler();
+        var firstBehavior = new TrackingPipelineBehavior();
+        var secondBehavior = new TrackingPipelineBehavior();
+        var services = new ServiceCollection();
+
+        services.AddSingleton<IRequestHandler<TestCommand>>(handler);
+        services.AddSingleton<IPipelineBehavior<TestCommand, Unit>>(firstBehavior);
+        services.AddSingleton<IPipelineBehavior<TestCommand, Unit>>(secondBehavior);
+
+        using var serviceProvider = services.BuildServiceProvider();
+
+        var mediator = new SimpleMediator(serviceProvider);
+        var request = new TestCommand();
+
+        // Act
+        await mediator.Send(request);
+
+        // Assert
+        Assert.Equal(1, handler.ExecutionCount);
+
+        Assert.True(firstBehavior.WasInvokedBefore);
+        Assert.True(firstBehavior.WasInvokedAfter);
+
+        Assert.True(secondBehavior.WasInvokedBefore);
+        Assert.True(secondBehavior.WasInvokedAfter);
+    }
+
+    [Fact]
+    public async Task SendShouldRespectTransientBehaviorLifetimeAsync()
+    {
+        // Arrange
+        var behaviorInstances = new List<ScopedPipelineBehavior>();
+        var services = new ServiceCollection();
+
+        services.AddTransient<IRequestHandler<TestCommand>, TestCommandHandler>();
+
+        services.AddTransient<IPipelineBehavior<TestCommand, Unit>>(_ =>
+        {
+            var behavior = new ScopedPipelineBehavior();
+
+            behaviorInstances.Add(behavior);
+
+            return behavior;
+        });
+
+        using var serviceProvider = services.BuildServiceProvider();
+        using var scope = serviceProvider.CreateScope();
+
+        var mediator = new SimpleMediator(scope.ServiceProvider);
+        var request = new TestCommand();
+
+        // Act
+        await mediator.Send(request);
+        await mediator.Send(request);
+        await mediator.Send(request);
+
+        // Assert
+        Assert.Equal(3, behaviorInstances.Count);
+
+        Assert.NotSame(behaviorInstances[0], behaviorInstances[1]);
+        Assert.NotSame(behaviorInstances[0], behaviorInstances[2]);
+        Assert.NotSame(behaviorInstances[1], behaviorInstances[2]);
+
+        Assert.All(
+            behaviorInstances,
+            behavior => Assert.Equal(1, behavior.ExecutionCount));
+    }
+
     private sealed record TestCommand : IRequest;
 
     private sealed class TestCommandHandler
@@ -468,6 +540,21 @@ public sealed class NonGenericPipelineExecutionTests
             ExecutionCount++;
 
             return next(cancellationToken);
+        }
+    }
+
+    private sealed class CountingCommandHandler
+    : IRequestHandler<TestCommand>
+    {
+        public int ExecutionCount { get; private set; }
+
+        public Task Handle(
+            TestCommand request,
+            CancellationToken cancellationToken)
+        {
+            ExecutionCount++;
+
+            return Task.CompletedTask;
         }
     }
 }

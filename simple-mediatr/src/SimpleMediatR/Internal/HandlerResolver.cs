@@ -48,10 +48,8 @@ internal sealed class HandlerResolver(IServiceProvider serviceProvider)
     }
 
     private object ResolveHandler(Type handlerType, Type requestType)
-    {
-        return _serviceProvider.GetService(handlerType)
+        => _serviceProvider.GetService(handlerType)
             ?? throw new InvalidOperationException(
                 $"No handler registered for request type '{requestType.FullName}'. " +
                 $"Register an implementation of '{handlerType.FullName}' in dependency injection.");
-    }
 }

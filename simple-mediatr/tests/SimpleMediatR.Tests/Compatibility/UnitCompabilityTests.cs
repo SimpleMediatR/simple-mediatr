@@ -144,4 +144,60 @@ public sealed class UnitCompatibilityTests
         // Assert
         Assert.Equal(default(Unit), result);
     }
+
+    [Fact]
+    public void LessThanOperatorShouldReturnFalse()
+    {
+        // Arrange
+        var first = new Unit();
+        var second = default(Unit);
+
+        // Act
+        var result = first < second;
+
+        // Assert
+        Assert.False(result);
+    }
+
+    [Fact]
+    public void GreaterThanOperatorShouldReturnFalse()
+    {
+        // Arrange
+        var first = new Unit();
+        var second = default(Unit);
+
+        // Act
+        var result = first > second;
+
+        // Assert
+        Assert.False(result);
+    }
+
+    [Fact]
+    public void LessThanOrEqualOperatorShouldReturnTrue()
+    {
+        // Arrange
+        var first = new Unit();
+        var second = default(Unit);
+
+        // Act
+        var result = first <= second;
+
+        // Assert
+        Assert.True(result);
+    }
+
+    [Fact]
+    public void GreaterThanOrEqualOperatorShouldReturnTrue()
+    {
+        // Arrange
+        var first = new Unit();
+        var second = default(Unit);
+
+        // Act
+        var result = first >= second;
+
+        // Assert
+        Assert.True(result);
+    }
 }
