@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SimpleMediatR;
+using SimpleMediatR.Infrastructure;
 
 namespace Microsoft.Extensions.DependencyInjection;
 
@@ -9,14 +10,24 @@ namespace Microsoft.Extensions.DependencyInjection;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers SimpleMediatR services with the dependency injection container.
+    /// Registers SimpleMediatR core services and automatically discovers
+    /// and registers request handlers from the configured assemblies.
     /// </summary>
     /// <param name="services">The service collection.</param>
-    /// <param name="configure">An optional configuration callback.</param>
+    /// <param name="configure">
+    /// An optional callback used to configure SimpleMediatR service registration.
+    /// </param>
     /// <returns>The service collection.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// Thrown when <paramref name="services"/> is null.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// Thrown when conflicting request handler registrations are detected
+    /// or types cannot be loaded from a configured assembly.
+    /// </exception>
     public static IServiceCollection AddSimpleMediatR(
-        this IServiceCollection services,
-        Action<SimpleMediatRConfiguration>? configure = null)
+    this IServiceCollection services,
+    Action<SimpleMediatRConfiguration>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
 
@@ -28,6 +39,8 @@ public static class ServiceCollectionExtensions
 
         services.TryAddTransient<ISender>(provider =>
             provider.GetRequiredService<SimpleMediator>());
+
+        ServiceRegistrar.RegisterServices(services, configuration);
 
         return services;
     }

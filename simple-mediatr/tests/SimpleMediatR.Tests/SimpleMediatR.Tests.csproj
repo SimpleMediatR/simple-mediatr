@@ -18,6 +18,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\SimpleMediatR.Tests.AdditionalFixtures\SimpleMediatR.Tests.AdditionalFixtures.csproj" />
+    <ProjectReference Include="..\..\SimpleMediatR.Tests.Fixtures\SimpleMediatR.Tests.Fixtures.csproj" />
     <ProjectReference Include="..\..\src\SimpleMediatR\SimpleMediatR.csproj" />
   </ItemGroup>
 
