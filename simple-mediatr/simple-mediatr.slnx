@@ -9,6 +9,8 @@
     <Project Path="src/SimpleMediatR/SimpleMediatR.csproj" Id="91a045c9-5f72-4240-81aa-856d6835980a" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="SimpleMediatR.Tests.AdditionalFixtures/SimpleMediatR.Tests.AdditionalFixtures.csproj" Id="c20bdcc6-fa73-4918-bc20-3cc987c47a9c" />
+    <Project Path="SimpleMediatR.Tests.Fixtures/SimpleMediatR.Tests.Fixtures.csproj" Id="769fe983-1761-48cb-824a-cded85840e8f" />
     <Project Path="tests/SimpleMediatR.Tests/SimpleMediatR.Tests.csproj" Id="9c68ee16-cbb0-4bcc-b15f-c179a4eba6f8" />
   </Folder>
 </Solution>
