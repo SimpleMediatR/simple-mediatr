@@ -33,6 +33,19 @@ internal static class ServiceRegistrar
         }
     }
 
+    /// <summary>
+    /// Registers configured pipeline behaviors in their registration order.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="configuration">The SimpleMediatR configuration.</param>
+    internal static void RegisterBehaviors(
+        IServiceCollection services,
+        SimpleMediatRConfiguration configuration)
+    {
+        foreach (var behavior in configuration.Behaviors)
+            services.Add(behavior);
+    }
+
     private static void RegisterHandler(
         IServiceCollection services,
         Type handlerInterface,
